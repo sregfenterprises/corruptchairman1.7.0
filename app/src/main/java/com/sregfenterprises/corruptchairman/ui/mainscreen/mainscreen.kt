@@ -22,14 +22,14 @@ import com.sregfenterprises.corruptchairman.data.ClubDatabase
 import com.sregfenterprises.corruptchairman.data.ClubRepository
 import com.sregfenterprises.corruptchairman.data.FixtureRepository
 import com.sregfenterprises.corruptchairman.model.Club
-import com.sregfenterprises.corruptchairman.model.FixtureSimulator
+import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
+import com.sregfenterprises.corruptchairman.viewmodel.LeagueFixturesViewModel
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.fixtures.FixturesScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.clubactivitiesscreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.leaguetables.LeagueSelectionScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.leaguetables.LeagueTableScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.chairmanactivities.ChairmanActivitiesScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.chairmanactivities.ChairmanProfileScreen
-import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -48,7 +48,7 @@ fun MainScreen(
         FixtureRepository(dao)
     }
 
-    // Inject FixtureRepository + ClubRepository + Calendar into ViewModel
+    // User-club-specific ViewModel
     val fixturesViewModel: FixturesViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -61,9 +61,27 @@ fun MainScreen(
         }
     )
 
-    // Load fixtures when the club changes
+    // League-wide ViewModel for Advance Day
+    val leagueFixturesViewModel: LeagueFixturesViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(LeagueFixturesViewModel::class.java)) {
+                    @Suppress("UNCHECKED_CAST")
+                    return LeagueFixturesViewModel(fixtureRepository, calendar) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class")
+            }
+        }
+    )
+
+    // Load fixtures for user's club
     LaunchedEffect(myClub) {
         fixturesViewModel.loadFixtures(myClub)
+    }
+
+    // Load all league fixtures for day advancement
+    LaunchedEffect(Unit) {
+        leagueFixturesViewModel.loadAllFixtures()
     }
 
     NavHost(navController = navController, startDestination = "mainHome") {
@@ -75,6 +93,7 @@ fun MainScreen(
                 onClubActivities = { navController.navigate("clubActivities") },
                 currentClub = myClub,
                 fixturesViewModel = fixturesViewModel,
+                leagueFixturesViewModel = leagueFixturesViewModel,
                 calendar = calendar
             )
         }
@@ -118,7 +137,6 @@ fun MainScreen(
             )
         }
 
-        // FIXED: Now passes both repositories AND calendar
         composable("fixtures") {
             FixturesScreen(
                 clubRepository = clubRepository,
@@ -138,6 +156,7 @@ private fun MainHomeContent(
     onClubActivities: () -> Unit,
     currentClub: Club,
     fixturesViewModel: FixturesViewModel,
+    leagueFixturesViewModel: LeagueFixturesViewModel,
     calendar: GameCalendarManager
 ) {
     val fixtures by fixturesViewModel.fixtures.collectAsState()
@@ -179,15 +198,10 @@ private fun MainHomeContent(
 
         Spacer(Modifier.height(24.dp))
 
-        // ADVANCE DAY (simulate fixtures)
+        // ADVANCE DAY button → now uses LeagueFixturesViewModel
         Button(
             onClick = {
-                val todaysFixtures = fixtures.filter {
-                    it.date == currentDate && !it.played
-                }
-                val simulated = FixtureSimulator.simulateFixtures(todaysFixtures)
-                fixturesViewModel.updateFixturesAfterSimulation(simulated)
-                calendar.advanceDay()
+                leagueFixturesViewModel.simulateTodayFixtures()
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = fixtures.isNotEmpty()
