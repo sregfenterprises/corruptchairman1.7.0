@@ -10,7 +10,7 @@ object LeagueTableGenerator {
      * If `clubs` is provided, stats are applied to them.
      * Otherwise, clubs are dynamically created from fixture teams.
      *
-     * Sorting order: Points → Goal Difference → Goals For
+     * Sorting order: Points → Goal Difference → Goals For → Name
      */
     fun updateLeagueTable(fixtures: List<Fixture>, clubs: List<Club>? = null): List<Club> {
         // Build or reuse clubs list
@@ -31,42 +31,43 @@ object LeagueTableGenerator {
             club.points = 0
         }
 
-        // Apply each fixture result
-        fixtures.forEach { fixture ->
-            val home = leagueClubs.find { it.name == fixture.homeTeam } ?: return@forEach
-            val away = leagueClubs.find { it.name == fixture.awayTeam } ?: return@forEach
+        // Apply only played fixtures (ignore null scores)
+        fixtures.filter { it.homeGoals != null && it.awayGoals != null }
+            .forEach { fixture ->
+                val home = leagueClubs.find { it.name == fixture.homeTeam } ?: return@forEach
+                val away = leagueClubs.find { it.name == fixture.awayTeam } ?: return@forEach
 
-            val homeGoals = fixture.homeGoals ?: 0
-            val awayGoals = fixture.awayGoals ?: 0
+                val homeGoals = fixture.homeGoals!!
+                val awayGoals = fixture.awayGoals!!
 
-            home.played += 1
-            away.played += 1
+                home.played += 1
+                away.played += 1
 
-            home.goalsFor += homeGoals
-            home.goalsAgainst += awayGoals
+                home.goalsFor += homeGoals
+                home.goalsAgainst += awayGoals
 
-            away.goalsFor += awayGoals
-            away.goalsAgainst += homeGoals
+                away.goalsFor += awayGoals
+                away.goalsAgainst += homeGoals
 
-            when {
-                homeGoals > awayGoals -> {
-                    home.won += 1
-                    home.points += 3
-                    away.lost += 1
-                }
-                homeGoals < awayGoals -> {
-                    away.won += 1
-                    away.points += 3
-                    home.lost += 1
-                }
-                else -> {
-                    home.drawn += 1
-                    away.drawn += 1
-                    home.points += 1
-                    away.points += 1
+                when {
+                    homeGoals > awayGoals -> {
+                        home.won += 1
+                        home.points += 3
+                        away.lost += 1
+                    }
+                    homeGoals < awayGoals -> {
+                        away.won += 1
+                        away.points += 3
+                        home.lost += 1
+                    }
+                    else -> {
+                        home.drawn += 1
+                        away.drawn += 1
+                        home.points += 1
+                        away.points += 1
+                    }
                 }
             }
-        }
 
         // Sort: Points → Goal Difference → Goals For → Name
         return leagueClubs.sortedWith(
