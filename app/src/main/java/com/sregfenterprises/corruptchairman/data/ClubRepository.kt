@@ -23,13 +23,19 @@ class ClubRepository(
     // INITIAL CLUB SETUP
     // ---------------------------
 
-    suspend fun initializeDataIfNeeded() {
+    suspend fun initializeDataIfNeeded() = withContext(Dispatchers.IO) {
         val continentsCount = dao.getContinents().first().size
         if (continentsCount == 0) {
             Log.d(TAG, "Database empty. Loading clubs from JSON...")
-            val clubs = loadClubsFromJson()
-            dao.insertClubs(clubs)
-            Log.d(TAG, "Inserted ${clubs.size} clubs into DB")
+
+            runCatching {
+                loadClubsFromJson()
+            }.onSuccess { clubs ->
+                dao.insertClubs(clubs)
+                Log.d(TAG, "Inserted ${clubs.size} clubs into DB")
+            }.onFailure { e ->
+                Log.e(TAG, "Failed to load clubs JSON: ${e.message}")
+            }
         }
     }
 
@@ -37,6 +43,7 @@ class ClubRepository(
         val jsonString = context.assets.open("clubs.json")
             .bufferedReader()
             .use { it.readText() }
+
         val clubType = object : TypeToken<List<Club>>() {}.type
         Gson().fromJson(jsonString, clubType)
     }
@@ -53,10 +60,13 @@ class ClubRepository(
     fun getAllClubs(): Flow<List<Club>> =
         dao.getAllClubs().flowOn(Dispatchers.IO)
 
-    suspend fun assignLeagueToClubs(clubs: List<Club>, leagueName: String) {
-        clubs.forEach { it.league = leagueName }
-        dao.insertClubs(clubs)
-    }
+    suspend fun assignLeagueToClubs(clubs: List<Club>, leagueName: String) =
+        withContext(Dispatchers.IO) {
+            val updated = clubs.map { club ->
+                club.apply { league = leagueName }
+            }
+            dao.insertClubs(updated)
+        }
 
     fun getClubsByLeague(leagueName: String): Flow<List<Club>> =
         dao.getClubsByLeague(leagueName).flowOn(Dispatchers.IO)
@@ -67,16 +77,18 @@ class ClubRepository(
 
     /** Get all fixtures for a specific league */
     suspend fun getFixturesForLeague(leagueName: String): List<Match> =
-        dao.getMatchesByLeague(leagueName)
+        withContext(Dispatchers.IO) {
+            dao.getMatchesByLeague(leagueName)
+        }
 
     /** Insert fixtures into the database */
-    suspend fun insertFixtures(fixtures: List<Match>) {
+    suspend fun insertFixtures(fixtures: List<Match>) = withContext(Dispatchers.IO) {
         dao.insertMatches(fixtures)
         Log.d(TAG, "Inserted ${fixtures.size} fixtures into database")
     }
 
     /** Update a specific match (e.g., after simulation) */
-    suspend fun updateMatch(match: Match) {
+    suspend fun updateMatch(match: Match) = withContext(Dispatchers.IO) {
         dao.updateMatch(match)
         Log.d(TAG, "Updated match ${match.homeClubName} vs ${match.awayClubName}")
     }

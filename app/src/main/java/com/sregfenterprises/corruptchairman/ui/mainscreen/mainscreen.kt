@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -17,9 +18,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sregfenterprises.corruptchairman.calendar.GameCalendarManager
+import com.sregfenterprises.corruptchairman.data.ClubDatabase
 import com.sregfenterprises.corruptchairman.data.ClubRepository
+import com.sregfenterprises.corruptchairman.data.FixtureRepository
 import com.sregfenterprises.corruptchairman.model.Club
-import com.sregfenterprises.corruptchairman.model.MatchSimulator
+import com.sregfenterprises.corruptchairman.model.FixtureSimulator
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.fixtures.FixturesScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.clubactivitiesscreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.leaguetables.LeagueSelectionScreen
@@ -37,20 +40,28 @@ fun MainScreen(
     calendar: GameCalendarManager
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
 
+    // Create FixtureRepository from Room database DAO
+    val fixtureRepository = remember {
+        val dao = ClubDatabase.getDatabase(context).fixtureDao()
+        FixtureRepository(dao)
+    }
+
+    // Inject FixtureRepository + ClubRepository + Calendar into ViewModel
     val fixturesViewModel: FixturesViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 if (modelClass.isAssignableFrom(FixturesViewModel::class.java)) {
                     @Suppress("UNCHECKED_CAST")
-                    return FixturesViewModel(clubRepository, calendar) as T
+                    return FixturesViewModel(clubRepository, fixtureRepository, calendar) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class")
             }
         }
     )
 
-    // Load fixtures at first composition
+    // Load fixtures when the club changes
     LaunchedEffect(myClub) {
         fixturesViewModel.loadFixtures(myClub)
     }
@@ -91,7 +102,9 @@ fun MainScreen(
         composable("league_selection") {
             LeagueSelectionScreen(
                 clubRepository = clubRepository,
-                onLeagueSelected = { league -> navController.navigate("league_table/$league") },
+                onLeagueSelected = { league ->
+                    navController.navigate("league_table/$league")
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -100,14 +113,16 @@ fun MainScreen(
             val leagueName = entry.arguments?.getString("leagueName") ?: ""
             LeagueTableScreen(
                 leagueName = leagueName,
-                clubRepository = clubRepository,
+                fixtureRepository = fixtureRepository,
                 onBack = { navController.popBackStack() }
             )
         }
 
+        // FIXED: Now passes both repositories AND calendar
         composable("fixtures") {
             FixturesScreen(
-                repository = clubRepository,
+                clubRepository = clubRepository,
+                fixtureRepository = fixtureRepository,
                 myClub = myClub,
                 calendar = calendar,
                 onBack = { navController.popBackStack() }
@@ -150,33 +165,28 @@ private fun MainHomeContent(
 
         Button(
             onClick = onChairmanActivities,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
         ) { Text("Chairman Activities") }
 
         Button(
             onClick = onClubActivities,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
         ) { Text("Club Activities") }
 
         Spacer(Modifier.height(24.dp))
 
-        // ---------------------------------------------------
-        // ADVANCE DAY (Simulate today’s fixtures if any)
-        // ---------------------------------------------------
+        // ADVANCE DAY (simulate fixtures)
         Button(
             onClick = {
-                // 1️⃣ Get matches scheduled for TODAY and not played
-                val todaysMatches = fixtures.filter {
+                val todaysFixtures = fixtures.filter {
                     it.date == currentDate && !it.played
                 }
-
-                // 2️⃣ Run simulation on today’s matches
-                val simulated = MatchSimulator.simulateMatches(todaysMatches)
-
-                // 3️⃣ Save simulation results
+                val simulated = FixtureSimulator.simulateFixtures(todaysFixtures)
                 fixturesViewModel.updateFixturesAfterSimulation(simulated)
-
-                // 4️⃣ Advance one day
                 calendar.advanceDay()
             },
             modifier = Modifier.fillMaxWidth(),

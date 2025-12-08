@@ -35,9 +35,14 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
             // Collect clubs from repository and extract leagues
             repo.getAllClubs().collect { clubs ->
+                Log.d(TAG, "Clubs retrieved from repository: ${clubs.size}")
+                clubs.forEach { club ->
+                    Log.d(TAG, "Club: ${club.name} | League stored: '${club.league}'")
+                }
+
                 if (clubs.isNotEmpty()) {
-                    // Extract unique league names from clubs
-                    val leagueNames = clubs.map { it.league }.distinct()
+                    // Extract unique league names from clubs, trim whitespace
+                    val leagueNames = clubs.map { it.league.trim() }.distinct()
                     _leagues.value = leagueNames
                     Log.d(TAG, "Leagues loaded: $leagueNames")
                 } else {

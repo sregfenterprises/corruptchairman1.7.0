@@ -1,5 +1,6 @@
 package com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.fixtures
 
+import android.util.Log
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -14,28 +15,34 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sregfenterprises.corruptchairman.calendar.GameCalendarManager
 import com.sregfenterprises.corruptchairman.data.ClubRepository
+import com.sregfenterprises.corruptchairman.data.FixtureRepository
 import com.sregfenterprises.corruptchairman.model.Club
-import com.sregfenterprises.corruptchairman.model.Match
+import com.sregfenterprises.corruptchairman.model.Fixture
 import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
 fun FixturesScreen(
-    repository: ClubRepository,
+    clubRepository: ClubRepository,
+    fixtureRepository: FixtureRepository,
     myClub: Club,
     calendar: GameCalendarManager,
     onBack: () -> Unit
 ) {
-    // ViewModel with calendar injected
+    val TAG = "FIXTURES_SCREEN"
+
+    // Correct ViewModel injection
     val fixturesViewModel: FixturesViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 if (modelClass.isAssignableFrom(FixturesViewModel::class.java)) {
                     @Suppress("UNCHECKED_CAST")
-                    return FixturesViewModel(repository, calendar) as T
+                    return FixturesViewModel(
+                        clubRepository = clubRepository,
+                        fixtureRepository = fixtureRepository,
+                        calendar = calendar
+                    ) as T
                 }
                 throw IllegalArgumentException("Unknown ViewModel class")
             }
@@ -44,21 +51,31 @@ fun FixturesScreen(
 
     val fixtures by fixturesViewModel.fixtures.collectAsState()
 
-    // Load all fixtures for the user's club
+    // Load fixtures when club changes
     LaunchedEffect(myClub) {
         fixturesViewModel.loadFixtures(myClub)
     }
 
     val currentWeek = calendar.getCurrentWeek()
-
-    // Formatter for LocalDate → display string
     val dateFormatter = DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)
 
-    // Sort fixtures chronologically by combining LocalDate + matchTime
-    val sortedFixtures = fixtures.sortedBy { match ->
-        // Parse LocalDate + matchTime to LocalDateTime for sorting
-        val timeParts = match.matchTime.split(":")
-        match.date.atTime(timeParts[0].toInt(), timeParts[1].toInt())
+    // Fixtures (Fixture model, not Match)
+    val sortedFixtures = fixtures.sortedBy { fixture ->
+        val parts = fixture.matchTime.split(":")
+        fixture.date.atTime(parts[0].toInt(), parts[1].toInt())
+    }
+
+    // Debug log
+    LaunchedEffect(sortedFixtures) {
+        Log.d(TAG, "User club: ${myClub.name} | League: ${myClub.league}")
+        Log.d(TAG, "Fixtures loaded: ${sortedFixtures.size}")
+
+        sortedFixtures.forEach { f ->
+            Log.d(
+                TAG,
+                "Fixture: ${f.homeTeam} vs ${f.awayTeam} | League: ${f.league} | Date: ${f.date} | Week: ${f.week} | Played: ${f.played} | Score: ${f.homeGoals}-${f.awayGoals}"
+            )
+        }
     }
 
     Column(
@@ -67,49 +84,39 @@ fun FixturesScreen(
             .padding(16.dp)
     ) {
 
-        // Back button
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
             Text("Back")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Current week display
-        Text(
-            "Current Week: $currentWeek",
-            style = MaterialTheme.typography.bodyLarge
-        )
+        Text("Current Week: $currentWeek", style = MaterialTheme.typography.bodyLarge)
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Show all fixtures for this club (no week filtering)
         if (sortedFixtures.isEmpty()) {
-            Text(
-                "No fixtures available.",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Text("No fixtures available.", style = MaterialTheme.typography.bodyLarge)
         } else {
             LazyColumn {
-                itemsIndexed(sortedFixtures) { _, match ->
+                itemsIndexed(sortedFixtures) { _, fixture ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            // Display LocalDate + matchTime properly
-                            Text(
-                                text = "${match.date.format(dateFormatter)} ${match.matchTime} — ${match.homeClubName} vs ${match.awayClubName}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
+                        val formattedDate = fixture.date.format(dateFormatter)
 
-                        val score = if (match.played) {
-                            "${match.homeGoals} - ${match.awayGoals}"
-                        } else {
+                        Text(
+                            "$formattedDate ${fixture.matchTime} — ${fixture.homeTeam} vs ${fixture.awayTeam}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        val score = if (fixture.played)
+                            "${fixture.homeGoals} - ${fixture.awayGoals}"
+                        else
                             "-  -"
-                        }
+
                         Text(score, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
