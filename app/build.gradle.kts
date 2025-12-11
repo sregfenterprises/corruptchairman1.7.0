@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.roomKtx)
     ksp(libs.roomCompiler)
 
+
+
     // Gson
     implementation(libs.gson)
 
@@ -78,6 +80,7 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
+    ksp("androidx.room:room-compiler:2.6.1")
 
     // Testing
     testImplementation(libs.junit)

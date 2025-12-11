@@ -5,91 +5,89 @@ import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.sregfenterprises.corruptchairman.model.Club
-import com.sregfenterprises.corruptchairman.model.Match
-import kotlinx.coroutines.Dispatchers
+import com.sregfenterprises.corruptchairman.model.Fixture
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.firstOrNull
 
 class ClubRepository(
     private val dao: ClubDao,
+    private val fixtureDao: FixtureDao,
     private val context: Context
 ) {
 
     private val TAG = "ClubRepository"
 
-    // ---------------------------
-    // INITIAL CLUB SETUP
-    // ---------------------------
+    // -----------------------------
+    // CLUB OPERATIONS
+    // -----------------------------
 
-    suspend fun initializeDataIfNeeded() = withContext(Dispatchers.IO) {
-        val continentsCount = dao.getContinents().first().size
-        if (continentsCount == 0) {
-            Log.d(TAG, "Database empty. Loading clubs from JSON...")
-
-            runCatching {
-                loadClubsFromJson()
-            }.onSuccess { clubs ->
-                dao.insertClubs(clubs)
-                Log.d(TAG, "Inserted ${clubs.size} clubs into DB")
-            }.onFailure { e ->
-                Log.e(TAG, "Failed to load clubs JSON: ${e.message}")
-            }
-        }
+    suspend fun insertClubs(clubs: List<Club>) {
+        dao.insertClubs(clubs)
     }
 
-    private suspend fun loadClubsFromJson(): List<Club> = withContext(Dispatchers.IO) {
-        val jsonString = context.assets.open("clubs.json")
-            .bufferedReader()
-            .use { it.readText() }
-
-        val clubType = object : TypeToken<List<Club>>() {}.type
-        Gson().fromJson(jsonString, clubType)
+    suspend fun updateClub(club: Club) {
+        dao.updateClub(club)
     }
 
-    fun getContinents(): Flow<List<String>> =
-        dao.getContinents().flowOn(Dispatchers.IO)
+    suspend fun updateClubs(clubs: List<Club>) {
+        dao.updateClubs(clubs)
+    }
+
+    fun getContinents(): Flow<List<String>> = dao.getContinents()
 
     fun getCountriesByContinent(continent: String): Flow<List<String>> =
-        dao.getCountriesByContinent(continent).flowOn(Dispatchers.IO)
+        dao.getCountriesByContinent(continent)
 
-    fun getClubsByCountry(country: String): Flow<List<Club>> =
-        dao.getClubsByCountry(country).flowOn(Dispatchers.IO)
+    fun getClubsByCountry(country: String): Flow<List<Club>> = dao.getClubsByCountry(country)
 
-    fun getAllClubs(): Flow<List<Club>> =
-        dao.getAllClubs().flowOn(Dispatchers.IO)
+    fun getAllClubs(): Flow<List<Club>> = dao.getAllClubs()
 
-    suspend fun assignLeagueToClubs(clubs: List<Club>, leagueName: String) =
-        withContext(Dispatchers.IO) {
-            val updated = clubs.map { club ->
-                club.apply { league = leagueName }
-            }
-            dao.insertClubs(updated)
-        }
+    fun getClubsByLeague(leagueName: String): Flow<List<Club>> = dao.getClubsByLeague(leagueName)
 
-    fun getClubsByLeague(leagueName: String): Flow<List<Club>> =
-        dao.getClubsByLeague(leagueName).flowOn(Dispatchers.IO)
+    // -----------------------------
+    // FIXTURE OPERATIONS
+    // -----------------------------
 
-    // ---------------------------
-    // FIXTURE DATABASE OPERATIONS
-    // ---------------------------
+    suspend fun getFixturesByLeague(league: String): List<Fixture> =
+        fixtureDao.getFixturesByLeague(league).firstOrNull() ?: emptyList()
 
-    /** Get all fixtures for a specific league */
-    suspend fun getFixturesForLeague(leagueName: String): List<Match> =
-        withContext(Dispatchers.IO) {
-            dao.getMatchesByLeague(leagueName)
-        }
+    suspend fun getAllFixtures(): List<Fixture> =
+        fixtureDao.getAllFixtures().firstOrNull() ?: emptyList()
 
-    /** Insert fixtures into the database */
-    suspend fun insertFixtures(fixtures: List<Match>) = withContext(Dispatchers.IO) {
-        dao.insertMatches(fixtures)
-        Log.d(TAG, "Inserted ${fixtures.size} fixtures into database")
+    suspend fun insertFixtures(fixtures: List<Fixture>) {
+        fixtureDao.insertAll(fixtures)
     }
 
-    /** Update a specific match (e.g., after simulation) */
-    suspend fun updateMatch(match: Match) = withContext(Dispatchers.IO) {
-        dao.updateMatch(match)
-        Log.d(TAG, "Updated match ${match.homeClubName} vs ${match.awayClubName}")
+    suspend fun updateFixture(fixture: Fixture) {
+        fixtureDao.updateFixture(fixture)
+    }
+
+    suspend fun deleteLeagueFixtures(league: String) {
+        fixtureDao.deleteLeagueFixtures(league)
+    }
+
+    // -----------------------------
+    // INITIALIZATION
+    // -----------------------------
+    suspend fun initializeDataIfNeeded() {
+        val existingClubs = dao.getAllClubs().firstOrNull()
+        if (existingClubs.isNullOrEmpty()) {
+            try {
+                // Read clubs.json from assets
+                val inputStream = context.assets.open("clubs.json")
+                val json = inputStream.bufferedReader().use { it.readText() }
+
+                // Parse JSON into list of Club
+                val type = object : TypeToken<List<Club>>() {}.type
+                val defaultClubs: List<Club> = Gson().fromJson(json, type)
+
+                insertClubs(defaultClubs)
+                Log.d(TAG, "Loaded ${defaultClubs.size} clubs from clubs.json")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load clubs.json", e)
+            }
+        } else {
+            Log.d(TAG, "Database already contains ${existingClubs.size} clubs")
+        }
     }
 }

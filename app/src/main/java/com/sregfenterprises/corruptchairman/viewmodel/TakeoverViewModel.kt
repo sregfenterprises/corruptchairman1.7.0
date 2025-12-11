@@ -1,28 +1,29 @@
 package com.sregfenterprises.corruptchairman.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.sregfenterprises.corruptchairman.data.ClubDatabase
+import com.sregfenterprises.corruptchairman.data.ClubDao
 import com.sregfenterprises.corruptchairman.data.ClubRepository
+import com.sregfenterprises.corruptchairman.data.FixtureDao
 import com.sregfenterprises.corruptchairman.model.Club
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-class TakeoverViewModel(application: Application) : AndroidViewModel(application) {
+class TakeoverViewModel(
+    private val fixtureDao: FixtureDao,
+    private val context: Context,
+    private val clubDao: ClubDao
+) : ViewModel() {
 
-    private val repo: ClubRepository
+    private val repo: ClubRepository = ClubRepository(clubDao, fixtureDao, context)
 
     init {
-        val dao = ClubDatabase.Companion.getDatabase(application).clubDao()
-        repo = ClubRepository(dao, application)
-
         // Initialize DB if needed
         viewModelScope.launch {
             repo.initializeDataIfNeeded()
-            // Automatically load continents after initialization
             observeContinents()
         }
     }
@@ -62,8 +63,6 @@ class TakeoverViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.getClubsByCountry(country).collectLatest { list ->
                 _clubs.value = list
-
-
             }
         }
     }

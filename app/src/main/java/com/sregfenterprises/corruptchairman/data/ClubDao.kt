@@ -6,15 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.sregfenterprises.corruptchairman.model.Club
-import com.sregfenterprises.corruptchairman.model.Match
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ClubDao {
 
-    // ------------------------
+    // ----------------------------------------------------
     // CLUB OPERATIONS
-    // ------------------------
+    // ----------------------------------------------------
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClubs(clubs: List<Club>)
@@ -39,17 +38,4 @@ interface ClubDao {
 
     @Query("SELECT * FROM clubs WHERE league = :leagueName ORDER BY rankingPoints DESC")
     fun getClubsByLeague(leagueName: String): Flow<List<Club>>
-
-    // ------------------------
-    // MATCH / FIXTURE OPERATIONS
-    // ------------------------
-
-    @Query("SELECT * FROM matches WHERE league = :league ORDER BY date ASC")
-    suspend fun getMatchesByLeague(league: String): List<Match>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertMatches(matches: List<Match>)
-
-    @Update
-    suspend fun updateMatch(match: Match)
 }
